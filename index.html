@@ -1,401 +1,527 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>虛擬展場互動劇情與 AI NPC 系統</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    :root {
-      --bg-gradient: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-      --accent: #f59e0b;
-      --panel-bg: rgba(255, 255, 255, 0.96);
-      --primary: #2563eb;
+    * {
+      font-family: 'Noto Sans TC', sans-serif;
+      box-sizing: border-box;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Noto Sans TC", sans-serif; }
-
-    body {
-      width: 100vw;
-      height: 100vh;
-      background: var(--bg-gradient);
-      display: flex;
-      overflow: hidden;
-      color: #1e293b;
+    /* 角色微幅懸浮呼吸動畫 */
+    @keyframes npcFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+    }
+    .npc-float {
+      animation: npcFloat 4.2s ease-in-out infinite;
     }
 
-    /* ==================== 左側：角色舞台 ==================== */
-    .npc-stage {
-      width: 42%;
-      height: 100%;
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      align-items: center;
-      padding: 24px;
-      background: radial-gradient(circle at center bottom, rgba(255,255,255,0.12) 0%, transparent 70%);
+    /* 訊息進場動畫 */
+    @keyframes msgFadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg-animate {
+      animation: msgFadeIn 0.28s ease-out forwards;
     }
 
-    .npc-portrait {
-      max-height: 84%;
-      max-width: 95%;
-      object-fit: contain;
-      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5));
-      transition: all 0.3s ease;
+    /* 自訂捲軸美化 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
     }
-
-    .npc-badge {
-      position: absolute;
-      bottom: 24px;
-      left: 24px;
-      background: rgba(15, 23, 42, 0.88);
-      border-left: 4px solid var(--accent);
-      padding: 10px 18px;
-      border-radius: 6px;
-      color: #fff;
+    ::-webkit-scrollbar-track {
+      background: transparent;
     }
-
-    .npc-badge .role-title { font-size: 0.78rem; color: var(--accent); }
-    .npc-badge .role-name { font-size: 1.2rem; font-weight: 700; }
-
-    .admin-btn {
-      position: absolute;
-      top: 16px;
-      left: 16px;
-      background: rgba(255, 255, 255, 0.18);
-      color: #fff;
-      border: 1px solid rgba(255,255,255,0.3);
-      padding: 6px 14px;
-      border-radius: 20px;
-      cursor: pointer;
-      font-size: 0.85rem;
-      backdrop-filter: blur(4px);
-      transition: 0.2s;
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
     }
-    .admin-btn:hover { background: var(--accent); color: #000; border-color: var(--accent); }
-
-    /* ==================== 右側：劇情與對話區 ==================== */
-    .chat-container {
-      width: 58%;
-      height: 100%;
-      background: var(--panel-bg);
-      display: flex;
-      flex-direction: column;
-      border-top-left-radius: 22px;
-      border-bottom-left-radius: 22px;
-      box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
-    }
-
-    .chat-header {
-      padding: 16px 24px;
-      border-bottom: 1px solid #e2e8f0;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .node-tag {
-      background: #e2e8f0;
-      color: #475569;
-      padding: 3px 10px;
-      border-radius: 12px;
-      font-size: 0.78rem;
-    }
-
-    .chat-messages {
-      flex: 1;
-      padding: 20px 24px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .msg {
-      max-width: 85%;
-      padding: 12px 16px;
-      border-radius: 14px;
-      line-height: 1.6;
-      font-size: 0.95rem;
-      white-space: pre-line;
-    }
-    .msg.npc { align-self: flex-start; background: #f1f5f9; border-bottom-left-radius: 4px; }
-    .msg.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
-
-    /* 分支劇情選項按鈕區 */
-    .choices-area {
-      padding: 12px 24px;
-      background: #f8fafc;
-      border-top: 1px solid #e2e8f0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .choice-btn {
-      width: 100%;
-      text-align: left;
-      padding: 11px 16px;
-      background: #fff;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 10px;
-      font-size: 0.92rem;
-      font-weight: 500;
-      color: #1e293b;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .choice-btn:hover {
-      border-color: var(--primary);
-      background: #eff6ff;
-      transform: translateX(4px);
-    }
-
-    /* 自由提問輸入區 */
-    .chat-input-area {
-      padding: 12px 24px;
-      border-top: 1px solid #e2e8f0;
-      display: flex;
-      gap: 10px;
-      background: #fff;
-    }
-    .chat-input-area input {
-      flex: 1;
-      padding: 10px 16px;
-      border: 1px solid #cbd5e1;
-      border-radius: 20px;
-      outline: none;
-    }
-    .send-btn {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      padding: 0 20px;
-      border-radius: 20px;
-      cursor: pointer;
-      font-weight: 600;
-    }
-
-    /* ==================== 後台編輯器 Modal ==================== */
-    .admin-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.85);
-      z-index: 1000;
-      justify-content: center;
-      align-items: center;
-      padding: 20px;
-    }
-
-    .admin-panel {
-      background: #fff;
-      width: 100%;
-      max-width: 960px;
-      height: 88vh;
-      border-radius: 16px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-
-    .admin-top {
-      padding: 16px 24px;
-      background: #0f172a;
-      color: #fff;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .admin-body {
-      flex: 1;
-      display: flex;
-      overflow: hidden;
-    }
-
-    /* 左側節點列表 */
-    .node-list {
-      width: 30%;
-      background: #f1f5f9;
-      border-right: 1px solid #cbd5e1;
-      padding: 16px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .node-item {
-      padding: 10px 12px;
-      background: #fff;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      cursor: pointer;
-    }
-    .node-item.active { border-color: var(--primary); background: #eff6ff; font-weight: bold; }
-
-    /* 右側節點表單 */
-    .node-editor {
-      width: 70%;
-      padding: 20px 24px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .form-group { display: flex; flex-direction: column; gap: 4px; }
-    .form-group label { font-size: 0.85rem; font-weight: 700; color: #334155; }
-    .form-group input, .form-group textarea, .form-group select {
-      padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem;
-    }
-
-    .choice-row {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      background: #f8fafc;
-      padding: 8px;
-      border-radius: 6px;
-      border: 1px solid #e2e8f0;
-    }
-
-    .btn-sm { padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-success { background: #16a34a; color: #fff; }
-    .btn-danger { background: #dc2626; color: #fff; }
-
-    @media (max-width: 720px) {
-      body { flex-direction: column; }
-      .npc-stage { width: 100%; height: 32%; }
-      .chat-container { width: 100%; height: 68%; border-radius: 18px 18px 0 0; }
-      .admin-body { flex-direction: column; }
-      .node-list, .node-editor { width: 100%; }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.65);
     }
   </style>
 </head>
-<body>
+<body class="w-screen h-screen overflow-hidden bg-slate-950 text-slate-800 select-none md:select-auto">
 
-  <!-- 左側立繪舞台 -->
-  <div class="npc-stage">
-    <button class="admin-btn" onclick="openAdmin()">⚙️ 劇情後台管理</button>
-    <img id="npcImage" class="npc-portrait" src="" alt="角色立繪">
-    <div class="npc-badge">
-      <div class="role-title" id="npcTitle">角色頭銜</div>
-      <div class="role-name" id="npcName">角色名稱</div>
+  <!-- 主容器：左右雙欄 RWD 互動視窗 -->
+  <div id="appShell" class="relative w-full h-full flex flex-col md:flex-row overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-stone-900">
+
+    <!-- 背景藝文展場光影氛圍層 -->
+    <div class="pointer-events-none absolute inset-0 overflow-hidden">
+      <!-- 展場頂部聚光燈光暈 -->
+      <div class="absolute -top-24 left-[12%] w-96 h-96 rounded-full bg-amber-400/15 blur-3xl"></div>
+      <div class="absolute bottom-0 left-[5%] w-80 h-80 rounded-full bg-sky-400/10 blur-3xl"></div>
+      <!-- 展牆畫框裝飾剪影（營造美術館空間層次） -->
+      <div class="hidden md:block absolute top-14 left-10 w-28 h-36 border border-white/10 rounded-lg bg-white/[0.02] backdrop-blur-[1px]"></div>
+      <div class="hidden md:block absolute top-20 left-[29%] w-24 h-28 border border-white/10 rounded-lg bg-white/[0.02] backdrop-blur-[1px]"></div>
+      <!-- 地板透視光帶 -->
+      <div class="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-black/50 to-transparent"></div>
     </div>
-  </div>
 
-  <!-- 右側互動視窗 -->
-  <div class="chat-container">
-    <div class="chat-header">
-      <div>
-        <strong id="headerTitle">互動劇情導覽</strong>
-        <span class="node-tag" id="currentNodeBadge">節點：start</span>
+    <!-- ==================== 左側：角色舞台（約 42% 寬度） ==================== -->
+    <section class="relative w-full md:w-[42%] h-[36%] md:h-full flex flex-col justify-end items-center px-4 pt-12 pb-2 md:p-6 overflow-hidden z-10">
+      
+      <!-- 左上角：策展人後台觸發按鈕 -->
+      <div class="absolute top-3 left-3 md:top-5 md:left-5 flex items-center gap-2 z-20">
+        <button
+          onclick="openAdminModal()"
+          class="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/15 hover:bg-amber-500 text-white hover:text-slate-950 border border-white/25 hover:border-amber-400 backdrop-blur-md text-xs md:text-sm font-medium shadow-lg transition-all duration-200 cursor-pointer"
+          title="開啟策展人劇情編輯後台"
+        >
+          <span>⚙️</span>
+          <span>劇情後台管理</span>
+        </button>
       </div>
-      <button onclick="goToNode('start', true)" style="background:none;border:none;color:#64748b;cursor:pointer;">重新開始 ↻</button>
-    </div>
 
-    <div class="chat-messages" id="chatMessages"></div>
+      <!-- 角色立繪展示區 -->
+      <div class="relative w-full h-full flex items-end justify-center pointer-events-none">
+        <img
+          id="npcPortrait"
+          src=""
+          alt="NPC 角色立繪"
+          class="npc-float max-h-[92%] md:max-h-[86%] max-w-[85%] md:max-w-[92%] object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.65)] transition-all duration-300"
+          onerror="handleImageFallback(this)"
+        />
+      </div>
 
-    <!-- 分支選項區 -->
-    <div class="choices-area" id="choicesArea"></div>
+      <!-- 左下角：半透明毛玻璃角色名牌 -->
+      <div class="absolute bottom-3 left-3 md:bottom-6 md:left-6 z-20 max-w-[85%] rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/15 border-l-4 border-l-amber-400 px-4 py-2.5 md:px-5 md:py-3.5 shadow-2xl">
+        <div id="npcTitle" class="text-[11px] md:text-xs font-semibold tracking-wider text-amber-400 uppercase mb-0.5">
+          角色頭銜
+        </div>
+        <div id="npcName" class="text-base md:text-xl font-bold text-white tracking-wide leading-tight">
+          角色名稱
+        </div>
+      </div>
+    </section>
 
-    <!-- AI 自由提問區 -->
-    <div class="chat-input-area" id="aiInputArea">
-      <input type="text" id="userInput" placeholder="或直接輸入問題與角色自由對話..." onkeypress="if(event.key==='Enter') sendFreeMessage()">
-      <button class="send-btn" onclick="sendFreeMessage()">發送</button>
-    </div>
+    <!-- ==================== 右側：對話與劇情互動區（約 58% 寬度） ==================== -->
+    <main class="relative w-full md:w-[58%] h-[64%] md:h-full bg-white/95 backdrop-blur-xl rounded-t-3xl md:rounded-t-none md:rounded-l-3xl shadow-[-12px_0_40px_rgba(0,0,0,0.4)] flex flex-col overflow-hidden z-10">
+      
+      <!-- 頂部標題列 -->
+      <header class="px-4 py-3 md:px-6 md:py-4 border-b border-slate-200/80 bg-white/80 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <!-- 在線綠點 -->
+          <span class="relative flex h-2.5 w-2.5 shrink-0">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <h1 id="headerTitle" class="text-sm md:text-base font-bold text-slate-800 truncate">
+            與「午餐偵探」對話中
+          </h1>
+          <span id="currentNodeBadge" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+            節點：start
+          </span>
+        </div>
+
+        <button
+          onclick="restartStory()"
+          class="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs md:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 transition cursor-pointer shrink-0"
+          title="清除對話並回到起始劇情"
+        >
+          <span>重新開始</span>
+          <span class="text-base leading-none">↻</span>
+        </button>
+      </header>
+
+      <!-- 中間對話紀錄區 -->
+      <div id="chatMessages" class="flex-1 px-4 py-4 md:px-6 md:py-5 overflow-y-auto flex flex-col gap-3.5 bg-gradient-to-b from-slate-50/70 to-white">
+        <!-- 動態插入對話氣泡 -->
+      </div>
+
+      <!-- 分支劇情選項按鈕區 -->
+      <div id="choicesArea" class="px-4 py-3 md:px-6 md:py-3.5 bg-slate-50/95 border-t border-slate-200/80 flex flex-col gap-2 shrink-0">
+        <!-- 動態插入分支按鈕 -->
+      </div>
+
+      <!-- 自由提問輸入框 -->
+      <div id="aiInputArea" class="px-4 py-3 md:px-6 md:py-3.5 bg-white border-t border-slate-200/80 flex items-center gap-2.5 shrink-0">
+        <input
+          type="text"
+          id="userInput"
+          placeholder="或直接輸入問題與角色自由對話..."
+          class="flex-1 px-4 py-2.5 rounded-full bg-slate-100/90 hover:bg-slate-100 focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none text-sm text-slate-800 placeholder-slate-400 transition"
+          onkeydown="if(event.key === 'Enter') sendFreeMessage()"
+        />
+        <button
+          id="sendBtn"
+          onclick="sendFreeMessage()"
+          class="px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-95 disabled:opacity-50 text-white text-sm font-semibold shadow-sm transition cursor-pointer shrink-0"
+        >
+          發送
+        </button>
+      </div>
+    </main>
   </div>
 
-  <!-- ==================== 策展人劇情後台管理面板 ==================== -->
-  <div class="admin-modal" id="adminModal">
-    <div class="admin-panel">
-      <div class="admin-top">
-        <h3>🎬 策展人劇情與分支選項後台</h3>
-        <div style="display:flex; gap:8px;">
-          <button class="btn-sm btn-success" onclick="exportStoryJSON()">匯出劇情設定檔 (JSON)</button>
-          <button class="btn-sm" onclick="closeAdmin()" style="background:#475569;color:#fff;">關閉後台</button>
+  <!-- ==================== 策展人視覺化劇情編輯後台（Modal 彈窗） ==================== -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5">
+    <div class="w-full max-w-5xl h-[92vh] sm:h-[88vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      
+      <!-- 後台頂部工具列 -->
+      <div class="px-4 py-3.5 sm:px-6 sm:py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xl">🎬</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold leading-tight">策展人視覺化劇情編輯後台</h2>
+            <p class="text-[11px] text-slate-400 hidden sm:block">設定節點台詞、立繪與分支跳轉目標，儲存後立即同步前台預覽</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- 匯入 JSON -->
+          <label class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer transition">
+            📂 匯入 JSON
+            <input type="file" id="importJsonInput" accept=".json" class="hidden" onchange="importStoryJSON(event)" />
+          </label>
+          <!-- 匯出 JSON -->
+          <button
+            onclick="exportStoryJSON()"
+            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow transition cursor-pointer"
+          >
+            ⬇️ 匯出劇情設定檔 (JSON)
+          </button>
+          <!-- 關閉後台 -->
+          <button
+            onclick="closeAdminModal()"
+            class="px-3.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-white transition cursor-pointer"
+          >
+            ✕ 關閉預覽
+          </button>
         </div>
       </div>
 
-      <div class="admin-body">
-        <!-- 左側：所有劇情節點 -->
-        <div class="node-list">
-          <button class="btn-sm btn-primary" onclick="createNewNode()">＋ 新增劇情節點</button>
-          <div id="adminNodeList" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;"></div>
-        </div>
-
-        <!-- 右側：編輯選中節點 -->
-        <div class="node-editor" id="adminNodeEditor">
-          <div class="form-group">
-            <label>API 設定（選填，留空則使用本地展示回覆）</label>
-            <input type="password" id="cfgApiKey" placeholder="貼上 Gemini API Key 或留空">
+      <!-- 後台雙欄主體 -->
+      <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        
+        <!-- 左側：劇情節點列表 -->
+        <aside class="w-full md:w-[31%] h-44 md:h-full bg-slate-50 border-b md:border-b-0 md:border-r border-slate-200 p-3.5 sm:p-4 flex flex-col gap-3 shrink-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">劇情節點列表</span>
+            <button
+              onclick="openNewNodePrompt()"
+              class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+            >
+              ＋ 新增劇情節點
+            </button>
           </div>
-          <hr>
-          <div style="display:flex; gap:10px;">
-            <div class="form-group" style="flex:1;">
-              <label>節點代號 (ID，起始請命名為 start)</label>
-              <input type="text" id="editNodeId" readonly style="background:#f1f5f9;">
+
+          <!-- 新增節點行內輸入框（取代 prompt() 避免 iFrame 阻擋） -->
+          <div id="newNodeInlineBox" class="hidden p-2.5 rounded-2xl bg-blue-50 border border-blue-200 flex flex-col gap-2">
+            <label class="text-xs font-semibold text-blue-900">輸入新節點英文代號（如 scene_2）：</label>
+            <div class="flex gap-1.5">
+              <input
+                type="text"
+                id="newNodeIdInput"
+                placeholder="例如：route_c"
+                class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-blue-300 text-xs outline-none"
+                onkeydown="if(event.key==='Enter') confirmCreateNewNode()"
+              />
+              <button onclick="confirmCreateNewNode()" class="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer">建立</button>
+              <button onclick="cancelNewNodePrompt()" class="px-2 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs cursor-pointer">取消</button>
             </div>
-            <div class="form-group" style="flex:1;">
-              <label>說話角色名稱</label>
-              <input type="text" id="editNpcName">
+          </div>
+
+          <div id="adminNodeList" class="flex-1 overflow-y-auto flex flex-col gap-2 pr-1">
+            <!-- 動態生成節點卡片 -->
+          </div>
+
+          <button
+            onclick="resetToDefaultDemo()"
+            class="w-full py-1.5 rounded-xl border border-slate-300 hover:bg-slate-200/70 text-[11px] text-slate-600 font-medium transition cursor-pointer"
+          >
+            🔄 恢復出廠預設 4 個示範節點
+          </button>
+        </aside>
+
+        <!-- 右側：選中節點編輯表單 -->
+        <section class="flex-1 h-full overflow-y-auto p-4 sm:p-6 flex flex-col gap-4 bg-white">
+          
+          <!-- 網址參數快速複製提示列 -->
+          <div class="p-3 rounded-2xl bg-amber-50/90 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="text-amber-900">
+              <span class="font-bold">🔗 此節點專屬展場連結參數：</span>
+              <code id="nodeShareParam" class="px-2 py-0.5 rounded bg-amber-100 text-amber-950 font-mono">?node=start</code>
             </div>
-            <div class="form-group" style="flex:1;">
-              <label>角色頭銜</label>
-              <input type="text" id="editNpcTitle">
+            <button
+              onclick="copyNodeUrl()"
+              class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-semibold transition cursor-pointer"
+            >
+              複製連結參數
+            </button>
+          </div>
+
+          <!-- 基本角色資訊 -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-bold text-slate-700">節點代號 (ID)</label>
+              <input
+                type="text"
+                id="editNodeId"
+                readonly
+                class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm text-slate-500 font-mono"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-bold text-slate-700">說話角色名稱</label>
+              <input
+                type="text"
+                id="editNpcName"
+                placeholder="例如：午餐偵探"
+                class="px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-500 outline-none text-sm"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label class="text-xs font-bold text-slate-700">角色頭銜</label>
+              <input
+                type="text"
+                id="editNpcTitle"
+                placeholder="例如：剩食數據調查員"
+                class="px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-500 outline-none text-sm"
+              />
             </div>
           </div>
 
-          <div class="form-group">
-            <label>立繪圖片網址（可依劇情換不同表情 PNG）</label>
-            <input type="text" id="editNpcImg">
+          <!-- 立繪圖片設定（網址 / 內建角色 / 本地圖片上傳） -->
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-700">角色立繪圖片（去背 PNG / SVG 效果最佳）</label>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="applyPresetAvatar('detective')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 text-[11px] font-medium text-slate-700 cursor-pointer">套用：午餐偵探</button>
+                <button type="button" onclick="applyPresetAvatar('nutritionist')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 text-[11px] font-medium text-slate-700 cursor-pointer">套用：營養師小周</button>
+                <button type="button" onclick="applyPresetAvatar('guide')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 text-[11px] font-medium text-slate-700 cursor-pointer">套用：導覽員林小館</button>
+                <label class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[11px] font-semibold text-white cursor-pointer">
+                  📤 上傳本地圖片
+                  <input type="file" accept="image/*" class="hidden" onchange="handleLocalImageUpload(event)" />
+                </label>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <img id="editImgPreview" src="" alt="立繪縮圖" class="w-14 h-14 rounded-xl object-contain bg-slate-800 border border-slate-300 p-1 shrink-0" />
+              <input
+                type="text"
+                id="editNpcImg"
+                placeholder="輸入圖片網址或點擊上方按鈕套用/上傳..."
+                oninput="document.getElementById('editImgPreview').src = this.value"
+                class="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-500 outline-none text-xs font-mono"
+              />
+            </div>
           </div>
 
-          <div class="form-group">
-            <label>NPC 劇情台詞</label>
-            <textarea id="editNpcText" rows="3"></textarea>
+          <!-- NPC 劇情台詞 -->
+          <div class="flex flex-col gap-1">
+            <label class="text-xs font-bold text-slate-700">NPC 劇情台詞</label>
+            <textarea
+              id="editNpcText"
+              rows="3"
+              placeholder="輸入此劇情節點角色的對話內容..."
+              class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 focus:border-blue-500 outline-none text-sm leading-relaxed"
+            ></textarea>
           </div>
 
-          <div class="form-group">
-            <label>觀眾選項設定（設定點擊後導向哪個劇情節點）</label>
-            <div id="editChoicesList" style="display:flex; flex-direction:column; gap:8px;"></div>
-            <button class="btn-sm" onclick="addChoiceRow()" style="margin-top:6px; background:#e2e8f0; width:fit-content;">＋ 新增一個選項按鈕</button>
+          <!-- 分支選項列表設定 -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-slate-700">分支劇情選項按鈕（點擊後跳轉至目標節點）</label>
+              <button
+                type="button"
+                onclick="addChoiceRow()"
+                class="px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition cursor-pointer"
+              >
+                ＋ 新增一個選項按鈕
+              </button>
+            </div>
+            <div id="editChoicesList" class="flex flex-col gap-2">
+              <!-- 動態插入選項編輯列 -->
+            </div>
           </div>
 
-          <div class="form-group">
-            <label>
-              <input type="checkbox" id="editAllowFreeChat"> 允許觀眾在此節點自由打字問 AI 問題
+          <!-- 自由對話與 AI 設定 -->
+          <div class="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100 flex flex-col gap-2.5">
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+              <input type="checkbox" id="editAllowFreeChat" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500" />
+              <span>允許觀眾在此節點使用下方輸入框自由打字問 AI 問題</span>
             </label>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <label class="text-xs font-semibold text-slate-600 shrink-0">自訂 Gemini API Key（選填）：</label>
+              <input
+                type="password"
+                id="cfgApiKey"
+                placeholder="留空則使用系統內建 AI 連線環境"
+                class="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-xs outline-none"
+              />
+            </div>
           </div>
 
-          <div style="display:flex; gap:10px; margin-top:10px;">
-            <button class="btn-sm btn-primary" onclick="saveCurrentNode()">💾 儲存此節點設定</button>
-            <button class="btn-sm btn-danger" onclick="deleteCurrentNode()">刪除節點</button>
+          <!-- 儲存與刪除按鈕列 -->
+          <div class="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onclick="saveCurrentNode()"
+              class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md transition cursor-pointer"
+            >
+              💾 儲存此節點設定
+            </button>
+
+            <button
+              type="button"
+              onclick="deleteCurrentNode()"
+              class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition cursor-pointer"
+            >
+              🗑️ 刪除此節點
+            </button>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   </div>
+
+  <!-- 輕量級提示訊息框（取代 alert/confirm） -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
   <script>
-    // ==========================================
-    // 預設多分支劇情資料（可在後台直接修改與新增）
-    // ==========================================
-    const DEFAULT_STORY = {
+    // =========================================================================
+    // 1. 內建精美去背風格 SVG 角色立繪（確保離線與單一檔案皆可呈現高質感插畫）
+    // =========================================================================
+    function createSvgDataUri(svgString) {
+      return "data:image/svg+xml;utf8," + encodeURIComponent(svgString.trim());
+    }
+
+    const PRESET_AVATARS = {
+      // 角色 1：午餐偵探（知性風衣與放大鏡徽章）
+      detective: createSvgDataUri(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+          <defs>
+            <linearGradient id="coatGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d97706"/>
+              <stop offset="100%" stop-color="#92400e"/>
+            </linearGradient>
+            <linearGradient id="hairGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#1e293b"/>
+              <stop offset="100%" stop-color="#0f172a"/>
+            </linearGradient>
+          </defs>
+          <!-- 背後光環 -->
+          <circle cx="180" cy="210" r="145" fill="#fbbf24" opacity="0.12"/>
+          <!-- 風衣身體 -->
+          <path d="M75 480 L95 285 Q105 250 145 245 L215 245 Q255 250 265 285 L285 480 Z" fill="url(#coatGrad)"/>
+          <!-- 內搭白襯衫與領帶 -->
+          <polygon points="150,245 210,245 195,380 165,380" fill="#f8fafc"/>
+          <polygon points="174,255 186,255 190,335 180,350 170,335" fill="#1e3a8a"/>
+          <!-- 風衣翻領 -->
+          <polygon points="145,245 175,295 140,320 120,260" fill="#b45309"/>
+          <polygon points="215,245 185,295 220,320 240,260" fill="#b45309"/>
+          <!-- 脖子 -->
+          <rect x="163" y="210" width="34" height="42" rx="12" fill="#fde68a"/>
+          <!-- 頭部 -->
+          <ellipse cx="180" cy="158" rx="54" ry="62" fill="#fef3c7"/>
+          <!-- 頭髮後層 -->
+          <path d="M120 155 Q118 85 180 82 Q242 85 240 155 Q244 190 232 205 Q225 145 180 140 Q135 145 128 205 Q116 190 120 155 Z" fill="url(#hairGrad)"/>
+          <!-- 偵探貝雷帽 -->
+          <path d="M118 118 Q175 68 248 106 Q230 132 175 126 Q130 125 118 118 Z" fill="#78350f"/>
+          <ellipse cx="182" cy="116" rx="64" ry="12" fill="#451a03"/>
+          <!-- 五官 -->
+          <circle cx="158" cy="158" r="5.5" fill="#1e293b"/>
+          <circle cx="202" cy="158" r="5.5" fill="#1e293b"/>
+          <circle cx="160" cy="156" r="2" fill="#ffffff"/>
+          <circle cx="204" cy="156" r="2" fill="#ffffff"/>
+          <!-- 眉毛 -->
+          <path d="M146 144 Q158 139 169 145" stroke="#1e293b" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <path d="M191 145 Q202 139 214 144" stroke="#1e293b" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <!-- 微笑 -->
+          <path d="M168 184 Q180 194 192 184" stroke="#b45309" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <!-- 偵探放大鏡道具 -->
+          <circle cx="242" cy="340" r="34" fill="#e0f2fe" stroke="#38bdf8" stroke-width="7"/>
+          <line x1="218" y1="364" x2="192" y2="395" stroke="#475569" stroke-width="10" stroke-linecap="round"/>
+        </svg>
+      `),
+
+      // 角色 2：營養師小周（白袍與健康餐盤筆記）
+      nutritionist: createSvgDataUri(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+          <defs>
+            <linearGradient id="coatWhite" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="100%" stop-color="#e2e8f0"/>
+            </linearGradient>
+          </defs>
+          <circle cx="180" cy="210" r="145" fill="#34d399" opacity="0.14"/>
+          <!-- 長髮 -->
+          <path d="M115 150 Q115 78 180 78 Q245 78 245 150 L254 275 Q220 290 180 285 Q140 290 106 275 Z" fill="#334155"/>
+          <!-- 白袍身體 -->
+          <path d="M78 480 L98 282 Q110 248 148 244 L212 244 Q250 248 262 282 L282 480 Z" fill="url(#coatWhite)"/>
+          <!-- 內搭薄荷綠上衣 -->
+          <polygon points="150,244 210,244 202,480 158,480" fill="#10b981"/>
+          <!-- 脖子與臉 -->
+          <rect x="164" y="208" width="32" height="40" rx="12" fill="#fde68a"/>
+          <ellipse cx="180" cy="158" rx="52" ry="60" fill="#fef3c7"/>
+          <!-- 瀏海 -->
+          <path d="M126 148 Q145 102 180 105 Q215 102 234 148 Q210 124 180 130 Q150 124 126 148 Z" fill="#1e293b"/>
+          <!-- 圓框眼鏡 -->
+          <circle cx="157" cy="158" r="15" fill="none" stroke="#0f172a" stroke-width="3"/>
+          <circle cx="203" cy="158" r="15" fill="none" stroke="#0f172a" stroke-width="3"/>
+          <line x1="172" y1="158" x2="188" y2="158" stroke="#0f172a" stroke-width="3"/>
+          <!-- 眼睛與微笑 -->
+          <circle cx="157" cy="158" r="4.5" fill="#1e293b"/>
+          <circle cx="203" cy="158" r="4.5" fill="#1e293b"/>
+          <path d="M168 184 Q180 194 192 184" stroke="#059669" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <!-- 手持紀錄板 -->
+          <rect x="115" y="315" width="130" height="95" rx="10" fill="#fef08a" stroke="#eab308" stroke-width="4"/>
+          <rect x="155" y="306" width="50" height="16" rx="5" fill="#64748b"/>
+          <line x1="135" y1="345" x2="225" y2="345" stroke="#854d0e" stroke-width="4" stroke-linecap="round"/>
+          <line x1="135" y1="368" x2="205" y2="368" stroke="#854d0e" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      `),
+
+      // 角色 3：導覽員林小館（美術館深藍背心專業造型）
+      guide: createSvgDataUri(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+          <circle cx="180" cy="210" r="145" fill="#38bdf8" opacity="0.14"/>
+          <!-- 俐落短髮 -->
+          <path d="M118 162 Q115 80 180 78 Q245 80 242 162 Q245 205 226 218 L134 218 Q115 205 118 162 Z" fill="#1e293b"/>
+          <!-- 白襯衫與深藍背心 -->
+          <path d="M80 480 L100 282 Q112 248 148 244 L212 244 Q248 248 260 282 L280 480 Z" fill="#f8fafc"/>
+          <path d="M122 246 L180 325 L238 246 L252 480 L108 480 Z" fill="#1e3a8a"/>
+          <!-- 導覽員識別證 -->
+          <rect x="200" y="305" width="34" height="22" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+          <rect x="204" y="309" width="12" height="14" rx="2" fill="#f59e0b"/>
+          <!-- 脖子與臉 -->
+          <rect x="164" y="208" width="32" height="40" rx="12" fill="#fde68a"/>
+          <ellipse cx="180" cy="158" rx="52" ry="60" fill="#fef3c7"/>
+          <!-- 斜瀏海 -->
+          <path d="M126 146 Q155 96 234 146 Q195 120 126 146 Z" fill="#0f172a"/>
+          <!-- 眼睛與微笑 -->
+          <circle cx="158" cy="158" r="5" fill="#1e293b"/>
+          <circle cx="202" cy="158" r="5" fill="#1e293b"/>
+          <circle cx="160" cy="156" r="1.8" fill="#ffffff"/>
+          <circle cx="204" cy="156" r="1.8" fill="#ffffff"/>
+          <path d="M167 183 Q180 195 193 183" stroke="#d97706" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+        </svg>
+      `)
+    };
+
+    // =========================================================================
+    // 2. 預設 4 個完整示範劇情節點
+    // =========================================================================
+    const DEFAULT_STORY_DATA = {
       apiKey: "",
       nodes: {
         start: {
           id: "start",
           npcName: "午餐偵探",
-          npcTitle: "剩食調查員",
-          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka&backgroundColor=transparent",
-          text: "歡迎來到《午餐偵探所》！今天學校廚房又倒掉了整整兩大桶廚餘。\n你覺得問題出在哪裡？請選擇你的調查方向：",
+          npcTitle: "剩食數據調查員",
+          npcImg: PRESET_AVATARS.detective,
+          text: "歡迎來到《午餐偵探所》！今天學校廚房又倒掉了整整兩大桶廚餘。\n你覺得問題究竟出在哪裡？請選擇你的調查路線：",
           allowFreeChat: true,
           choices: [
             { label: "路線 A：調查「食材預算與招標制度」", nextNode: "route_budget" },
@@ -405,33 +531,33 @@
         route_budget: {
           id: "route_budget",
           npcName: "午餐偵探",
-          npcTitle: "政策分析模式",
-          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix&backgroundColor=transparent",
-          text: "好眼力！一餐 50～60 元的預算扣除人事與運輸後，留給食材的費用非常有限，團膳業者只能大量使用根莖類與冷凍加工品。\n接下來你想怎麼做？",
+          npcTitle: "政策與成本分析模式",
+          npcImg: PRESET_AVATARS.detective,
+          text: "好眼力！一餐 50～60 元的預算扣除人事、水電與運輸後，留給生鮮食材的費用非常有限，團膳業者往往只能大量使用根莖類與冷凍加工品。\n接下來你想往哪裡深入追查？",
           allowFreeChat: true,
           choices: [
-            { label: "查看「餐盤黑盒子」的成本拆解", nextNode: "ending_insight" },
-            { label: "改去看看學生那邊發生什麼事", nextNode: "route_student" }
+            { label: "查看「餐盤黑盒子」的最終調查結論", nextNode: "ending_insight" },
+            { label: "改去詢問現場營養師學生的用餐狀況", nextNode: "route_student" }
           ]
         },
         route_student: {
           id: "route_student",
           npcName: "營養師小周",
           npcTitle: "校園駐點營養師",
-          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Oliver&backgroundColor=transparent",
-          text: "嗨，我是營養師！其實為了符合熱量與三章一Q規範，菜單必須包含足量蔬菜，但大鍋炒容易變色軟爛，很多同學連碰都不碰。",
+          npcImg: PRESET_AVATARS.nutritionist,
+          text: "嗨，我是駐校營養師小周！其實為了符合熱量與三章一Q規範，菜單必須包含足量深色蔬菜，但大鍋炒保溫過久容易變黃軟爛，很多同學連碰都不碰。",
           allowFreeChat: true,
           choices: [
-            { label: "了解如何改善菜單與供餐方式", nextNode: "ending_insight" },
-            { label: "回到偵探事務所重新選擇", nextNode: "start" }
+            { label: "了解如何改善菜單與供餐方式（前往結案）", nextNode: "ending_insight" },
+            { label: "回到偵探事務所重新選擇調查方向", nextNode: "start" }
           ]
         },
         ending_insight: {
           id: "ending_insight",
-          npcName: "午餐偵探",
-          npcTitle: "結案報告",
-          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka&backgroundColor=transparent",
-          text: "恭喜你完成調查！原來剩食不只是「挑食」，而是制度、預算與飲食教育交織的結果。你可以繼續在下方輸入任何問題問我，或重新體驗其他分支！",
+          npcName: "林小館",
+          npcTitle: "虛擬展場首席導覽員",
+          npcImg: PRESET_AVATARS.guide,
+          text: "恭喜你完成本展區的深度調查！原來校園剩食不只是「挑食」，而是制度預算、烹調方式與飲食教育交織的結果。\n你可以繼續在下方輸入任何問題問我，或重新體驗其他劇情分支！",
           allowFreeChat: true,
           choices: [
             { label: "重新開始體驗其他劇情路線", nextNode: "start" }
@@ -440,130 +566,292 @@
       }
     };
 
-    // 從瀏覽器讀取已儲存的劇情，若無則載入預設劇情
-    let storyData = JSON.parse(localStorage.getItem("exhibition_story_v1")) || DEFAULT_STORY;
-    let currentNodeId = new URLSearchParams(window.location.search).get("node") || "start";
-    let editingNodeId = "start";
+    const STORAGE_KEY = "virtual_exhibition_npc_story_v2";
+    let storyData = loadStoryData();
+    let currentNodeId = resolveInitialNodeId();
+    let editingNodeId = currentNodeId;
+    let chatHistoryForAI = [];
 
-    // ==========================================
-    // 前台：切換劇情節點與渲染畫面
-    // ==========================================
-    function goToNode(nodeId, clearHistory = false) {
-      const node = storyData.nodes[nodeId] || storyData.nodes["start"];
-      currentNodeId = node.id;
+    function loadStoryData() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.nodes && parsed.nodes.start) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn("讀取本地儲存失敗，改用預設劇情", e);
+      }
+      return JSON.parse(JSON.stringify(DEFAULT_STORY_DATA));
+    }
 
-      // 更新左側角色舞台
-      document.getElementById("npcName").textContent = node.npcName;
-      document.getElementById("npcTitle").textContent = node.npcTitle;
-      document.getElementById("npcImage").src = node.npcImg;
-      document.getElementById("currentNodeBadge").textContent = `節點：${node.id}`;
+    function resolveInitialNodeId() {
+      const params = new URLSearchParams(window.location.search);
+      const requestedNode = params.get("node");
+      if (requestedNode && storyData.nodes[requestedNode]) {
+        return requestedNode;
+      }
+      return "start";
+    }
 
-      const msgBox = document.getElementById("chatMessages");
-      if (clearHistory) msgBox.innerHTML = "";
+    function handleImageFallback(imgEl) {
+      imgEl.onerror = null;
+      imgEl.src = PRESET_AVATARS.guide;
+    }
 
-      appendMessage("npc", node.text);
+    // 輕量級通知訊息（取代 alert）
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const colorMap = {
+        success: "bg-emerald-600 text-white border-emerald-500",
+        error: "bg-rose-600 text-white border-rose-500",
+        info: "bg-slate-900 text-white border-slate-700"
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm font-medium msg-animate ${colorMap[type] || colorMap.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transition = "opacity 0.3s ease";
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 3. 前台劇情渲染與互動控制
+    // =========================================================================
+    function goToNode(nodeId, clearMessages = false) {
+      const targetNode = storyData.nodes[nodeId] || storyData.nodes["start"];
+      currentNodeId = targetNode.id;
+
+      // 更新左側舞台角色資訊
+      document.getElementById("npcName").textContent = targetNode.npcName || "未命名角色";
+      document.getElementById("npcTitle").textContent = targetNode.npcTitle || "展場人物";
+      const portraitEl = document.getElementById("npcPortrait");
+      portraitEl.src = targetNode.npcImg || PRESET_AVATARS.guide;
+
+      // 更新右側標題列
+      document.getElementById("headerTitle").textContent = `與「${targetNode.npcName}」對話中`;
+      document.getElementById("currentNodeBadge").textContent = `節點：${targetNode.id}`;
+
+      const messagesBox = document.getElementById("chatMessages");
+      if (clearMessages) {
+        messagesBox.innerHTML = "";
+        chatHistoryForAI = [];
+      }
+
+      // 加入 NPC 劇情台詞氣泡
+      appendChatBubble("npc", targetNode.text, targetNode.npcName);
 
       // 渲染分支選項按鈕
       const choicesArea = document.getElementById("choicesArea");
       choicesArea.innerHTML = "";
-      (node.choices || []).forEach(choice => {
-        const btn = document.createElement("button");
-        btn.className = "choice-btn";
-        btn.innerHTML = `<span>${choice.label}</span><span>➔</span>`;
-        btn.onclick = () => {
-          appendMessage("user", choice.label);
-          setTimeout(() => goToNode(choice.nextNode, false), 250);
-        };
-        choicesArea.appendChild(btn);
+      const choices = targetNode.choices || [];
+
+      if (choices.length > 0) {
+        choicesArea.classList.remove("hidden");
+        choices.forEach((choice, idx) => {
+          const btn = document.createElement("button");
+          btn.className = "group w-full text-left px-4 py-2.5 rounded-2xl bg-white hover:bg-blue-50/90 border border-slate-200 hover:border-blue-400 shadow-xs transition-all duration-200 flex items-center justify-between gap-3 cursor-pointer";
+          btn.innerHTML = `
+            <span class="text-xs sm:text-sm font-semibold text-slate-700 group-hover:text-blue-700 leading-snug">
+              ${escapeHtml(choice.label)}
+            </span>
+            <span class="w-6 h-6 rounded-full bg-slate-100 group-hover:bg-blue-600 text-slate-500 group-hover:text-white flex items-center justify-center text-xs transition shrink-0">
+              ➔
+            </span>
+          `;
+          btn.onclick = () => {
+            appendChatBubble("user", choice.label);
+            setTimeout(() => {
+              goToNode(choice.nextNode, false);
+            }, 220);
+          };
+          choicesArea.appendChild(btn);
+        });
+      } else {
+        choicesArea.classList.add("hidden");
+      }
+
+      // 控制自由提問輸入框顯示狀態
+      const aiInputArea = document.getElementById("aiInputArea");
+      if (targetNode.allowFreeChat) {
+        aiInputArea.classList.remove("hidden");
+      } else {
+        aiInputArea.classList.add("hidden");
+      }
+    }
+
+    function appendChatBubble(sender, text, senderLabel = "") {
+      const messagesBox = document.getElementById("chatMessages");
+      const wrapper = document.createElement("div");
+      wrapper.className = `flex flex-col max-w-[86%] msg-animate ${sender === "user" ? "self-end items-end" : "self-start items-start"}`;
+
+      if (sender === "npc" && senderLabel) {
+        const nameTag = document.createElement("span");
+        nameTag.className = "text-[11px] font-semibold text-slate-400 mb-1 ml-1";
+        nameTag.textContent = senderLabel;
+        wrapper.appendChild(nameTag);
+      }
+
+      const bubble = document.createElement("div");
+      bubble.className = sender === "user"
+        ? "px-4 py-2.5 rounded-2xl rounded-br-sm bg-blue-600 text-white text-xs sm:text-sm leading-relaxed shadow-sm whitespace-pre-line"
+        : "px-4 py-3 rounded-2xl rounded-bl-sm bg-slate-100 text-slate-800 border border-slate-200/70 text-xs sm:text-sm leading-relaxed shadow-2xs whitespace-pre-line";
+      bubble.textContent = text;
+
+      wrapper.appendChild(bubble);
+      messagesBox.appendChild(wrapper);
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+      return bubble;
+    }
+
+    function restartStory() {
+      goToNode("start", true);
+      showToast("已重新開始劇情導覽", "info");
+    }
+
+    // =========================================================================
+    // 4. Gemini API 自由提問串接（含指數退避重試）
+    // =========================================================================
+    async function callGeminiWithRetry(payload, customApiKey) {
+      const apiKey = customApiKey || "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const delays = [1000, 2000, 4000];
+
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const result = await response.json();
+          const replyText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (replyText) {
+            return replyText;
+          }
+          throw new Error("Empty candidate response");
+        } catch (err) {
+          if (attempt === delays.length) {
+            throw err;
+          }
+          await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+        }
+      }
+    }
+
+    async function sendFreeMessage() {
+      const inputEl = document.getElementById("userInput");
+      const sendBtn = document.getElementById("sendBtn");
+      const question = inputEl.value.trim();
+      if (!question) return;
+
+      const node = storyData.nodes[currentNodeId] || storyData.nodes["start"];
+      appendChatBubble("user", question);
+      inputEl.value = "";
+      inputEl.disabled = true;
+      sendBtn.disabled = true;
+
+      const loadingBubble = appendChatBubble("npc", "正在思考中...", node.npcName);
+
+      chatHistoryForAI.push({
+        role: "user",
+        parts: [{ text: question }]
       });
 
-      // 控制是否顯示自由輸入框
-      document.getElementById("aiInputArea").style.display = node.allowFreeChat ? "flex" : "none";
-    }
-
-    function appendMessage(sender, text) {
-      const msgBox = document.getElementById("chatMessages");
-      const div = document.createElement("div");
-      div.className = `msg ${sender}`;
-      div.textContent = text;
-      msgBox.appendChild(div);
-      msgBox.scrollTop = msgBox.scrollHeight;
-      return div;
-    }
-
-    // 自由提問串接 Gemini API
-    async function sendFreeMessage() {
-      const input = document.getElementById("userInput");
-      const text = input.value.trim();
-      if (!text) return;
-
-      appendMessage("user", text);
-      input.value = "";
-      const loadingDiv = appendMessage("npc", "思考中...");
-
-      const node = storyData.nodes[currentNodeId];
-      if (!storyData.apiKey) {
-        setTimeout(() => {
-          loadingDiv.textContent = `（展示模式）你問了「${text}」。若在後台填入 Gemini API Key，${node.npcName} 就會根據當前劇情背景即時回答你！`;
-        }, 400);
-        return;
-      }
+      const systemPrompt = `你現在正在虛擬展覽中扮演「${node.npcName}」（職稱：${node.npcTitle}）。
+當前的展區劇情情境是：「${node.text}」。
+請完全以該角色的口吻與視角，使用親切自然的繁體中文回答觀眾的提問。每次回答請精簡扼要（約 80～140 字內），並可適時引導觀眾點選下方的劇情分支按鈕繼續探索。`;
 
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(storyData.apiKey)}`;
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const reply = await callGeminiWithRetry(
+          {
             systemInstruction: {
-              parts: [{ text: `你是${node.npcName}（${node.npcTitle}），目前劇情背景為：「${node.text}」。請用繁體中文簡短回應觀眾提問。` }]
+              parts: [{ text: systemPrompt }]
             },
-            contents: [{ role: "user", parts: [{ text }] }]
-          })
+            contents: chatHistoryForAI
+          },
+          storyData.apiKey
+        );
+
+        loadingBubble.textContent = reply;
+        chatHistoryForAI.push({
+          role: "model",
+          parts: [{ text: reply }]
         });
-        const data = await res.json();
-        loadingDiv.textContent = data.candidates?.[0]?.content?.parts?.[0]?.text || "請再試一次。";
-      } catch (e) {
-        loadingDiv.textContent = "API 連線失敗，請檢查金鑰設定。";
+      } catch (err) {
+        // 若處於無網路或未設定金鑰的離線環境，提供友善情境擬真回應
+        loadingBubble.textContent = `（${node.npcName}）謝謝你的提問！「${question}」確實是這個議題非常關鍵的一環。你可以試著點擊下方的路線按鈕，看看不同面向的線索喔！`;
+      } finally {
+        inputEl.disabled = false;
+        sendBtn.disabled = false;
+        inputEl.focus();
+        const messagesBox = document.getElementById("chatMessages");
+        messagesBox.scrollTop = messagesBox.scrollHeight;
       }
     }
 
-    // ==========================================
-    // 後台：視覺化編輯與匯出邏輯
-    // ==========================================
-    function openAdmin() {
-      document.getElementById("adminModal").style.display = "flex";
+    // =========================================================================
+    // 5. 策展人視覺化劇情編輯後台邏輯
+    // =========================================================================
+    function openAdminModal() {
+      document.getElementById("adminModal").classList.remove("hidden");
       document.getElementById("cfgApiKey").value = storyData.apiKey || "";
       renderAdminNodeList();
       selectNodeToEdit(currentNodeId);
     }
 
-    function closeAdmin() {
-      document.getElementById("adminModal").style.display = "none";
+    function closeAdminModal() {
+      document.getElementById("adminModal").classList.add("hidden");
       goToNode(currentNodeId, true);
     }
 
     function renderAdminNodeList() {
-      const list = document.getElementById("adminNodeList");
-      list.innerHTML = "";
+      const listEl = document.getElementById("adminNodeList");
+      listEl.innerHTML = "";
+
       Object.values(storyData.nodes).forEach(node => {
-        const div = document.createElement("div");
-        div.className = `node-item ${node.id === editingNodeId ? "active" : ""}`;
-        div.innerHTML = `<div><strong>${node.id}</strong></div><div style="font-size:0.8rem;color:#64748b;">${node.npcName}：${node.text.slice(0, 16)}...</div>`;
-        div.onclick = () => selectNodeToEdit(node.id);
-        list.appendChild(div);
+        const isSelected = node.id === editingNodeId;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `w-full text-left p-2.5 rounded-2xl border transition cursor-pointer ${
+          isSelected
+            ? "bg-blue-50 border-blue-500 shadow-xs"
+            : "bg-white hover:bg-slate-100/80 border-slate-200"
+        }`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1 mb-0.5">
+            <span class="text-xs font-bold font-mono ${isSelected ? "text-blue-700" : "text-slate-800"}">${escapeHtml(node.id)}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(node.npcName)}</span>
+          </div>
+          <div class="text-[11px] text-slate-500 truncate">${escapeHtml(node.text)}</div>
+        `;
+        card.onclick = () => selectNodeToEdit(node.id);
+        listEl.appendChild(card);
       });
     }
 
     function selectNodeToEdit(nodeId) {
-      editingNodeId = nodeId;
+      const node = storyData.nodes[nodeId] || storyData.nodes["start"];
+      editingNodeId = node.id;
       renderAdminNodeList();
-      const node = storyData.nodes[nodeId];
+
       document.getElementById("editNodeId").value = node.id;
-      document.getElementById("editNpcName").value = node.npcName;
-      document.getElementById("editNpcTitle").value = node.npcTitle;
-      document.getElementById("editNpcImg").value = node.npcImg;
-      document.getElementById("editNpcText").value = node.text;
+      document.getElementById("nodeShareParam").textContent = `?node=${node.id}`;
+      document.getElementById("editNpcName").value = node.npcName || "";
+      document.getElementById("editNpcTitle").value = node.npcTitle || "";
+      document.getElementById("editNpcImg").value = node.npcImg || "";
+      document.getElementById("editImgPreview").src = node.npcImg || PRESET_AVATARS.guide;
+      document.getElementById("editNpcText").value = node.text || "";
       document.getElementById("editAllowFreeChat").checked = !!node.allowFreeChat;
 
       const choicesContainer = document.getElementById("editChoicesList");
@@ -574,85 +862,213 @@
     function addChoiceRow(label = "", nextNode = "start") {
       const container = document.getElementById("editChoicesList");
       const row = document.createElement("div");
-      row.className = "choice-row";
+      row.className = "choice-edit-row flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200";
 
-      const optionsHtml = Object.keys(storyData.nodes)
-        .map(id => `<option value="${id}" ${id === nextNode ? "selected" : ""}>跳轉至：${id}</option>`)
+      const nodeOptions = Object.keys(storyData.nodes)
+        .map(id => `<option value="${escapeHtml(id)}" ${id === nextNode ? "selected" : ""}>跳轉至：${escapeHtml(id)}</option>`)
         .join("");
 
       row.innerHTML = `
-        <input type="text" class="choice-label" placeholder="按鈕選項文字" value="${label}" style="flex:2;">
-        <select class="choice-next" style="flex:1;">${optionsHtml}</select>
-        <button class="btn-sm btn-danger" onclick="this.parentElement.remove()">✕</button>
+        <input
+          type="text"
+          class="choice-label flex-[2] px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs outline-none focus:border-blue-500"
+          placeholder="輸入按鈕選項文字（例如：前往調查廚房）"
+          value="${escapeHtml(label)}"
+        />
+        <select class="choice-next flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs outline-none focus:border-blue-500">
+          ${nodeOptions}
+        </select>
+        <button
+          type="button"
+          onclick="this.parentElement.remove()"
+          class="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold cursor-pointer self-end sm:self-auto"
+          title="刪除此選項"
+        >
+          ✕
+        </button>
       `;
       container.appendChild(row);
     }
 
-    function createNewNode() {
-      const newId = prompt("請輸入新劇情節點的英文代號（例如：scene_2 或 ending_bad）：");
-      if (!newId) return;
-      const cleanId = newId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
-      if (!cleanId || storyData.nodes[cleanId]) {
-        alert("代號無效或已存在！");
+    function openNewNodePrompt() {
+      const box = document.getElementById("newNodeInlineBox");
+      box.classList.remove("hidden");
+      const input = document.getElementById("newNodeIdInput");
+      input.value = "";
+      input.focus();
+    }
+
+    function cancelNewNodePrompt() {
+      document.getElementById("newNodeInlineBox").classList.add("hidden");
+    }
+
+    function confirmCreateNewNode() {
+      const raw = document.getElementById("newNodeIdInput").value.trim();
+      const cleanId = raw.replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!cleanId) {
+        showToast("請輸入有效的英文或數字節點代號", "error");
         return;
       }
+      if (storyData.nodes[cleanId]) {
+        showToast("此節點代號已存在，請換一個名稱", "error");
+        return;
+      }
+
       storyData.nodes[cleanId] = {
         id: cleanId,
-        npcName: "新角色",
-        npcTitle: "展場人物",
-        npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix&backgroundColor=transparent",
-        text: "請在此輸入這一段劇情的對話內容...",
+        npcName: "林小館",
+        npcTitle: "虛擬展場導覽員",
+        npcImg: PRESET_AVATARS.guide,
+        text: "請在此輸入這一段新劇情的對話台詞...",
         allowFreeChat: true,
-        choices: []
+        choices: [{ label: "返回起點", nextNode: "start" }]
       };
+
+      saveStoryToStorage();
+      cancelNewNodePrompt();
       selectNodeToEdit(cleanId);
+      showToast(`已建立新節點「${cleanId}」`, "success");
     }
 
     function saveCurrentNode() {
       storyData.apiKey = document.getElementById("cfgApiKey").value.trim();
-      const rows = document.querySelectorAll("#editChoicesList .choice-row");
-      const choices = Array.from(rows).map(r => ({
-        label: r.querySelector(".choice-label").value.trim(),
-        nextNode: r.querySelector(".choice-next").value
-      })).filter(c => c.label);
+
+      const rows = document.querySelectorAll("#editChoicesList .choice-edit-row");
+      const choices = Array.from(rows)
+        .map(r => ({
+          label: r.querySelector(".choice-label").value.trim(),
+          nextNode: r.querySelector(".choice-next").value
+        }))
+        .filter(c => c.label.length > 0);
 
       storyData.nodes[editingNodeId] = {
         id: editingNodeId,
-        npcName: document.getElementById("editNpcName").value.trim(),
-        npcTitle: document.getElementById("editNpcTitle").value.trim(),
-        npcImg: document.getElementById("editNpcImg").value.trim(),
+        npcName: document.getElementById("editNpcName").value.trim() || "展場角色",
+        npcTitle: document.getElementById("editNpcTitle").value.trim() || "導覽人物",
+        npcImg: document.getElementById("editNpcImg").value.trim() || PRESET_AVATARS.guide,
         text: document.getElementById("editNpcText").value,
         allowFreeChat: document.getElementById("editAllowFreeChat").checked,
         choices
       };
 
-      localStorage.setItem("exhibition_story_v1", JSON.stringify(storyData));
+      saveStoryToStorage();
       renderAdminNodeList();
-      alert(`節點「${editingNodeId}」已儲存！`);
+      // 即時同步更新前台畫面
+      currentNodeId = editingNodeId;
+      goToNode(currentNodeId, true);
+      showToast(`節點「${editingNodeId}」已儲存並同步至前台！`, "success");
     }
 
     function deleteCurrentNode() {
       if (editingNodeId === "start") {
-        alert("起始節點 start 無法刪除！");
+        showToast("起始節點 start 為系統必要節點，無法刪除", "error");
         return;
       }
-      if (confirm(`確定要刪除節點「${editingNodeId}」嗎？`)) {
-        delete storyData.nodes[editingNodeId];
-        localStorage.setItem("exhibition_story_v1", JSON.stringify(storyData));
-        selectNodeToEdit("start");
+      const deletedId = editingNodeId;
+      delete storyData.nodes[deletedId];
+      saveStoryToStorage();
+      currentNodeId = "start";
+      selectNodeToEdit("start");
+      showToast(`已刪除節點「${deletedId}」`, "info");
+    }
+
+    function applyPresetAvatar(key) {
+      const uri = PRESET_AVATARS[key] || PRESET_AVATARS.guide;
+      document.getElementById("editNpcImg").value = uri;
+      document.getElementById("editImgPreview").src = uri;
+      showToast("已套用內建去背立繪", "info");
+    }
+
+    function handleLocalImageUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const dataUrl = e.target.result;
+        document.getElementById("editNpcImg").value = dataUrl;
+        document.getElementById("editImgPreview").src = dataUrl;
+        showToast("已載入本地圖片並轉換為預覽", "success");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function saveStoryToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(storyData));
+      } catch (e) {
+        showToast("儲存空間已滿（建議使用外部圖片網址減少容量）", "error");
       }
     }
 
     function exportStoryJSON() {
-      const blob = new Blob([JSON.stringify(storyData, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "story-config.json";
-      a.click();
+      const dataStr = JSON.stringify(storyData, null, 2);
+      const blob = new Blob([dataStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "exhibition-story-config.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast("已下載劇情設定檔 JSON", "success");
     }
 
-    // 初始化啟動
-    goToNode(currentNodeId, true);
+    function importStoryJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported || !imported.nodes || !imported.nodes.start) {
+            throw new Error("格式缺少 start 起始節點");
+          }
+          storyData = imported;
+          saveStoryToStorage();
+          currentNodeId = "start";
+          selectNodeToEdit("start");
+          goToNode("start", true);
+          showToast("成功匯入劇情設定檔！", "success");
+        } catch (err) {
+          showToast("JSON 檔案格式不符，請確認檔案內容", "error");
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = "";
+    }
+
+    function resetToDefaultDemo() {
+      storyData = JSON.parse(JSON.stringify(DEFAULT_STORY_DATA));
+      saveStoryToStorage();
+      currentNodeId = "start";
+      selectNodeToEdit("start");
+      goToNode("start", true);
+      showToast("已恢復預設 4 個示範劇情節點", "info");
+    }
+
+    function copyNodeUrl() {
+      const paramText = `?node=${editingNodeId}`;
+      const tempInput = document.createElement("input");
+      tempInput.value = paramText;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand("copy");
+      document.body.removeChild(tempInput);
+      showToast(`已複製參數「${paramText}」，可加在展場網址後方`, "success");
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // 啟動應用程式
+    window.addEventListener("DOMContentLoaded", () => {
+      goToNode(currentNodeId, true);
+    });
   </script>
 </body>
 </html>
