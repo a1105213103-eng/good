@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>虛擬展場 AI NPC 互動視窗</title>
+  <title>虛擬展場互動劇情與 AI NPC 系統</title>
   <style>
     :root {
       --bg-gradient: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-      --accent-color: #f59e0b;
-      --chat-bg: rgba(255, 255, 255, 0.95);
-      --user-msg-bg: #2563eb;
-      --npc-msg-bg: #f1f5f9;
+      --accent: #f59e0b;
+      --panel-bg: rgba(255, 255, 255, 0.96);
+      --primary: #2563eb;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Noto Sans TC", sans-serif; }
@@ -24,6 +23,7 @@
       color: #1e293b;
     }
 
+    /* ==================== 左側：角色舞台 ==================== */
     .npc-stage {
       width: 42%;
       height: 100%;
@@ -32,58 +32,58 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
-      padding: 20px;
+      padding: 24px;
       background: radial-gradient(circle at center bottom, rgba(255,255,255,0.12) 0%, transparent 70%);
-      overflow: hidden;
     }
 
     .npc-portrait {
-      max-height: 85%;
+      max-height: 84%;
       max-width: 95%;
       object-fit: contain;
       filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5));
-      animation: float 4s ease-in-out infinite;
-    }
-
-    @keyframes float {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-6px); }
+      transition: all 0.3s ease;
     }
 
     .npc-badge {
       position: absolute;
       bottom: 24px;
       left: 24px;
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(8px);
-      border-left: 4px solid var(--accent-color);
+      background: rgba(15, 23, 42, 0.88);
+      border-left: 4px solid var(--accent);
       padding: 10px 18px;
       border-radius: 6px;
       color: #fff;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
     }
 
-    .npc-badge .role-title {
-      font-size: 0.8rem;
-      color: var(--accent-color);
-      letter-spacing: 1px;
-      margin-bottom: 2px;
-    }
+    .npc-badge .role-title { font-size: 0.78rem; color: var(--accent); }
+    .npc-badge .role-name { font-size: 1.2rem; font-weight: 700; }
 
-    .npc-badge .role-name {
-      font-size: 1.25rem;
-      font-weight: 700;
+    .admin-btn {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.3);
+      padding: 6px 14px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      backdrop-filter: blur(4px);
+      transition: 0.2s;
     }
+    .admin-btn:hover { background: var(--accent); color: #000; border-color: var(--accent); }
 
+    /* ==================== 右側：劇情與對話區 ==================== */
     .chat-container {
       width: 58%;
       height: 100%;
-      background: var(--chat-bg);
+      background: var(--panel-bg);
       display: flex;
       flex-direction: column;
-      border-top-left-radius: 20px;
-      border-bottom-left-radius: 20px;
-      box-shadow: -8px 0 30px rgba(0, 0, 0, 0.3);
+      border-top-left-radius: 22px;
+      border-bottom-left-radius: 22px;
+      box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
     }
 
     .chat-header {
@@ -94,18 +94,12 @@
       align-items: center;
     }
 
-    .chat-header h2 {
-      font-size: 1.05rem;
-      color: #334155;
-    }
-
-    .status-dot {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      background: #22c55e;
-      border-radius: 50%;
-      margin-right: 6px;
+    .node-tag {
+      background: #e2e8f0;
+      color: #475569;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 0.78rem;
     }
 
     .chat-messages {
@@ -118,195 +112,373 @@
     }
 
     .msg {
-      max-width: 82%;
+      max-width: 85%;
       padding: 12px 16px;
       border-radius: 14px;
-      line-height: 1.55;
+      line-height: 1.6;
       font-size: 0.95rem;
-      word-wrap: break-word;
       white-space: pre-line;
     }
+    .msg.npc { align-self: flex-start; background: #f1f5f9; border-bottom-left-radius: 4px; }
+    .msg.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
 
-    .msg.npc {
-      align-self: flex-start;
-      background: var(--npc-msg-bg);
-      color: #1e293b;
-      border-bottom-left-radius: 4px;
-    }
-
-    .msg.user {
-      align-self: flex-end;
-      background: var(--user-msg-bg);
-      color: #fff;
-      border-bottom-right-radius: 4px;
-    }
-
-    .quick-prompts {
-      padding: 8px 24px;
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
+    /* 分支劇情選項按鈕區 */
+    .choices-area {
+      padding: 12px 24px;
       background: #f8fafc;
-      border-top: 1px solid #f1f5f9;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
-    .quick-btn {
+    .choice-btn {
+      width: 100%;
+      text-align: left;
+      padding: 11px 16px;
       background: #fff;
-      border: 1px solid #cbd5e1;
-      color: #475569;
-      padding: 6px 12px;
-      border-radius: 16px;
-      font-size: 0.82rem;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: #1e293b;
       cursor: pointer;
       transition: all 0.2s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .choice-btn:hover {
+      border-color: var(--primary);
+      background: #eff6ff;
+      transform: translateX(4px);
     }
 
-    .quick-btn:hover {
-      background: var(--accent-color);
-      color: #fff;
-      border-color: var(--accent-color);
-    }
-
+    /* 自由提問輸入區 */
     .chat-input-area {
-      padding: 14px 24px;
+      padding: 12px 24px;
       border-top: 1px solid #e2e8f0;
       display: flex;
       gap: 10px;
       background: #fff;
     }
-
     .chat-input-area input {
       flex: 1;
-      padding: 12px 16px;
+      padding: 10px 16px;
       border: 1px solid #cbd5e1;
-      border-radius: 24px;
+      border-radius: 20px;
       outline: none;
-      font-size: 0.95rem;
     }
-
-    .chat-input-area input:focus {
-      border-color: var(--user-msg-bg);
-    }
-
     .send-btn {
-      background: var(--user-msg-bg);
+      background: var(--primary);
       color: #fff;
       border: none;
-      padding: 0 22px;
-      border-radius: 24px;
-      font-weight: 600;
+      padding: 0 20px;
+      border-radius: 20px;
       cursor: pointer;
+      font-weight: 600;
     }
 
-    @media (max-width: 680px) {
+    /* ==================== 後台編輯器 Modal ==================== */
+    .admin-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .admin-panel {
+      background: #fff;
+      width: 100%;
+      max-width: 960px;
+      height: 88vh;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .admin-top {
+      padding: 16px 24px;
+      background: #0f172a;
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .admin-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* 左側節點列表 */
+    .node-list {
+      width: 30%;
+      background: #f1f5f9;
+      border-right: 1px solid #cbd5e1;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .node-item {
+      padding: 10px 12px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .node-item.active { border-color: var(--primary); background: #eff6ff; font-weight: bold; }
+
+    /* 右側節點表單 */
+    .node-editor {
+      width: 70%;
+      padding: 20px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 0.85rem; font-weight: 700; color: #334155; }
+    .form-group input, .form-group textarea, .form-group select {
+      padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem;
+    }
+
+    .choice-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: #f8fafc;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .btn-sm { padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-danger { background: #dc2626; color: #fff; }
+
+    @media (max-width: 720px) {
       body { flex-direction: column; }
-      .npc-stage { width: 100%; height: 35%; padding: 10px; }
-      .npc-portrait { max-height: 90%; }
-      .npc-badge { bottom: 10px; left: 10px; padding: 6px 12px; }
-      .chat-container { width: 100%; height: 65%; border-radius: 20px 20px 0 0; }
+      .npc-stage { width: 100%; height: 32%; }
+      .chat-container { width: 100%; height: 68%; border-radius: 18px 18px 0 0; }
+      .admin-body { flex-direction: column; }
+      .node-list, .node-editor { width: 100%; }
     }
   </style>
 </head>
 <body>
 
-  <div class="npc-stage" id="npcStage">
-    <img id="npcImage" class="npc-portrait" src="" alt="NPC 立繪">
+  <!-- 左側立繪舞台 -->
+  <div class="npc-stage">
+    <button class="admin-btn" onclick="openAdmin()">⚙️ 劇情後台管理</button>
+    <img id="npcImage" class="npc-portrait" src="" alt="角色立繪">
     <div class="npc-badge">
       <div class="role-title" id="npcTitle">角色頭銜</div>
       <div class="role-name" id="npcName">角色名稱</div>
     </div>
   </div>
 
+  <!-- 右側互動視窗 -->
   <div class="chat-container">
     <div class="chat-header">
-      <h2><span class="status-dot"></span><span id="headerTitle">導覽對話中</span></h2>
-      <button onclick="resetChat()" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:0.85rem;">重新對話 ↻</button>
+      <div>
+        <strong id="headerTitle">互動劇情導覽</strong>
+        <span class="node-tag" id="currentNodeBadge">節點：start</span>
+      </div>
+      <button onclick="goToNode('start', true)" style="background:none;border:none;color:#64748b;cursor:pointer;">重新開始 ↻</button>
     </div>
 
     <div class="chat-messages" id="chatMessages"></div>
 
-    <div class="quick-prompts" id="quickPrompts"></div>
+    <!-- 分支選項區 -->
+    <div class="choices-area" id="choicesArea"></div>
 
-    <div class="chat-input-area">
-      <input type="text" id="userInput" placeholder="輸入你想問的問題..." onkeypress="if(event.key==='Enter') sendMessage()">
-      <button class="send-btn" id="sendBtn" onclick="sendMessage()">發送</button>
+    <!-- AI 自由提問區 -->
+    <div class="chat-input-area" id="aiInputArea">
+      <input type="text" id="userInput" placeholder="或直接輸入問題與角色自由對話..." onkeypress="if(event.key==='Enter') sendFreeMessage()">
+      <button class="send-btn" onclick="sendFreeMessage()">發送</button>
+    </div>
+  </div>
+
+  <!-- ==================== 策展人劇情後台管理面板 ==================== -->
+  <div class="admin-modal" id="adminModal">
+    <div class="admin-panel">
+      <div class="admin-top">
+        <h3>🎬 策展人劇情與分支選項後台</h3>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-sm btn-success" onclick="exportStoryJSON()">匯出劇情設定檔 (JSON)</button>
+          <button class="btn-sm" onclick="closeAdmin()" style="background:#475569;color:#fff;">關閉後台</button>
+        </div>
+      </div>
+
+      <div class="admin-body">
+        <!-- 左側：所有劇情節點 -->
+        <div class="node-list">
+          <button class="btn-sm btn-primary" onclick="createNewNode()">＋ 新增劇情節點</button>
+          <div id="adminNodeList" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;"></div>
+        </div>
+
+        <!-- 右側：編輯選中節點 -->
+        <div class="node-editor" id="adminNodeEditor">
+          <div class="form-group">
+            <label>API 設定（選填，留空則使用本地展示回覆）</label>
+            <input type="password" id="cfgApiKey" placeholder="貼上 Gemini API Key 或留空">
+          </div>
+          <hr>
+          <div style="display:flex; gap:10px;">
+            <div class="form-group" style="flex:1;">
+              <label>節點代號 (ID，起始請命名為 start)</label>
+              <input type="text" id="editNodeId" readonly style="background:#f1f5f9;">
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>說話角色名稱</label>
+              <input type="text" id="editNpcName">
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>角色頭銜</label>
+              <input type="text" id="editNpcTitle">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>立繪圖片網址（可依劇情換不同表情 PNG）</label>
+            <input type="text" id="editNpcImg">
+          </div>
+
+          <div class="form-group">
+            <label>NPC 劇情台詞</label>
+            <textarea id="editNpcText" rows="3"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>觀眾選項設定（設定點擊後導向哪個劇情節點）</label>
+            <div id="editChoicesList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <button class="btn-sm" onclick="addChoiceRow()" style="margin-top:6px; background:#e2e8f0; width:fit-content;">＋ 新增一個選項按鈕</button>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="editAllowFreeChat"> 允許觀眾在此節點自由打字問 AI 問題
+            </label>
+          </div>
+
+          <div style="display:flex; gap:10px; margin-top:10px;">
+            <button class="btn-sm btn-primary" onclick="saveCurrentNode()">💾 儲存此節點設定</button>
+            <button class="btn-sm btn-danger" onclick="deleteCurrentNode()">刪除節點</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
     // ==========================================
-    // 1. 連線設定（測試時填入 Gemini API Key，或改填你的 Worker 網址）
+    // 預設多分支劇情資料（可在後台直接修改與新增）
     // ==========================================
-    const GEMINI_API_KEY = "貼上你的_GEMINI_API_KEY";
-    const GEMINI_MODEL = "gemini-2.5-flash";
-    // 若使用 Cloudflare Workers 轉發，填入例如 "https://你的worker.workers.dev"
-    const PROXY_ENDPOINT = "";
-
-    // ==========================================
-    // 2. 角色資料庫
-    // ==========================================
-    const NPC_DATABASE = {
-      guide: {
-        name: "林小館",
-        title: "虛擬展場首席導覽員",
-        image: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix&backgroundColor=transparent",
-        bgGradient: "linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)",
-        accentColor: "#38bdf8",
-        greeting: "歡迎來到本展區！我是導覽員林小館，對這件展品的背景故事有任何疑問，都可以直接問我喔！",
-        quickQuestions: ["這區的主題是什麼？", "有什麼必看的亮點？", "展品背後的故事"],
-        systemPrompt: "你是親切專業的虛擬展覽導覽員林小館，請用繁體中文簡短生動地回答觀眾問題，每次回覆控制在 120 字以內。"
-      },
-      detective: {
-        name: "午餐偵探",
-        title: "剩食數據調查員",
-        image: "https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka&backgroundColor=transparent",
-        bgGradient: "linear-gradient(135deg, #78350f 0%, #1c1917 100%)",
-        accentColor: "#f59e0b",
-        greeting: "噓——你發現餐盤裡的秘密了嗎？我是午餐偵探，帶你從數據看懂每天被倒掉的營養午餐去了哪裡。",
-        quickQuestions: ["為什麼會有這麼多剩食？", "一頓午餐的成本是多少？", "我可以怎麼改變現狀？"],
-        systemPrompt: "你是敏銳幽默的午餐偵探，專門向觀眾解說學校午餐剩食與成本結構問題，請用繁體中文簡潔回答。"
-      },
-      tea_master: {
-        name: "阿山伯",
-        title: "坪林資深製茶師",
-        image: "https://api.dicebear.com/7.x/avataaars/svg?seed=Oliver&backgroundColor=transparent",
-        bgGradient: "linear-gradient(135deg, #14532d 0%, #052e16 100%)",
-        accentColor: "#4ade80",
-        greeting: "來喝杯包種茶吧！以前我們採茶時最愛唱相褒歌互相鬥嘴鼓，你想聽聽看怎麼對唱嗎？",
-        quickQuestions: ["什麼是相褒歌？", "採茶歌怎麼唱？", "包種茶的特色"],
-        systemPrompt: "你是熱情的坪林老茶農阿山伯，說話親切自然，用繁體中文向觀眾介紹茶文化與相褒歌。"
+    const DEFAULT_STORY = {
+      apiKey: "",
+      nodes: {
+        start: {
+          id: "start",
+          npcName: "午餐偵探",
+          npcTitle: "剩食調查員",
+          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka&backgroundColor=transparent",
+          text: "歡迎來到《午餐偵探所》！今天學校廚房又倒掉了整整兩大桶廚餘。\n你覺得問題出在哪裡？請選擇你的調查方向：",
+          allowFreeChat: true,
+          choices: [
+            { label: "路線 A：調查「食材預算與招標制度」", nextNode: "route_budget" },
+            { label: "路線 B：調查「學生的口味與打菜習慣」", nextNode: "route_student" }
+          ]
+        },
+        route_budget: {
+          id: "route_budget",
+          npcName: "午餐偵探",
+          npcTitle: "政策分析模式",
+          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix&backgroundColor=transparent",
+          text: "好眼力！一餐 50～60 元的預算扣除人事與運輸後，留給食材的費用非常有限，團膳業者只能大量使用根莖類與冷凍加工品。\n接下來你想怎麼做？",
+          allowFreeChat: true,
+          choices: [
+            { label: "查看「餐盤黑盒子」的成本拆解", nextNode: "ending_insight" },
+            { label: "改去看看學生那邊發生什麼事", nextNode: "route_student" }
+          ]
+        },
+        route_student: {
+          id: "route_student",
+          npcName: "營養師小周",
+          npcTitle: "校園駐點營養師",
+          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Oliver&backgroundColor=transparent",
+          text: "嗨，我是營養師！其實為了符合熱量與三章一Q規範，菜單必須包含足量蔬菜，但大鍋炒容易變色軟爛，很多同學連碰都不碰。",
+          allowFreeChat: true,
+          choices: [
+            { label: "了解如何改善菜單與供餐方式", nextNode: "ending_insight" },
+            { label: "回到偵探事務所重新選擇", nextNode: "start" }
+          ]
+        },
+        ending_insight: {
+          id: "ending_insight",
+          npcName: "午餐偵探",
+          npcTitle: "結案報告",
+          npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka&backgroundColor=transparent",
+          text: "恭喜你完成調查！原來剩食不只是「挑食」，而是制度、預算與飲食教育交織的結果。你可以繼續在下方輸入任何問題問我，或重新體驗其他分支！",
+          allowFreeChat: true,
+          choices: [
+            { label: "重新開始體驗其他劇情路線", nextNode: "start" }
+          ]
+        }
       }
     };
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const roleKey = urlParams.get("role") || "guide";
-    const currentNPC = NPC_DATABASE[roleKey] || NPC_DATABASE["guide"];
-    let conversationHistory = [];
+    // 從瀏覽器讀取已儲存的劇情，若無則載入預設劇情
+    let storyData = JSON.parse(localStorage.getItem("exhibition_story_v1")) || DEFAULT_STORY;
+    let currentNodeId = new URLSearchParams(window.location.search).get("node") || "start";
+    let editingNodeId = "start";
 
-    function initNPC() {
-      document.getElementById("npcName").textContent = currentNPC.name;
-      document.getElementById("npcTitle").textContent = currentNPC.title;
-      document.getElementById("headerTitle").textContent = `與「${currentNPC.name}」對話中`;
-      document.getElementById("npcImage").src = currentNPC.image;
-      document.documentElement.style.setProperty("--bg-gradient", currentNPC.bgGradient);
-      document.documentElement.style.setProperty("--accent-color", currentNPC.accentColor);
+    // ==========================================
+    // 前台：切換劇情節點與渲染畫面
+    // ==========================================
+    function goToNode(nodeId, clearHistory = false) {
+      const node = storyData.nodes[nodeId] || storyData.nodes["start"];
+      currentNodeId = node.id;
 
-      const quickContainer = document.getElementById("quickPrompts");
-      quickContainer.innerHTML = "";
-      currentNPC.quickQuestions.forEach(q => {
+      // 更新左側角色舞台
+      document.getElementById("npcName").textContent = node.npcName;
+      document.getElementById("npcTitle").textContent = node.npcTitle;
+      document.getElementById("npcImage").src = node.npcImg;
+      document.getElementById("currentNodeBadge").textContent = `節點：${node.id}`;
+
+      const msgBox = document.getElementById("chatMessages");
+      if (clearHistory) msgBox.innerHTML = "";
+
+      appendMessage("npc", node.text);
+
+      // 渲染分支選項按鈕
+      const choicesArea = document.getElementById("choicesArea");
+      choicesArea.innerHTML = "";
+      (node.choices || []).forEach(choice => {
         const btn = document.createElement("button");
-        btn.className = "quick-btn";
-        btn.textContent = q;
+        btn.className = "choice-btn";
+        btn.innerHTML = `<span>${choice.label}</span><span>➔</span>`;
         btn.onclick = () => {
-          document.getElementById("userInput").value = q;
-          sendMessage();
+          appendMessage("user", choice.label);
+          setTimeout(() => goToNode(choice.nextNode, false), 250);
         };
-        quickContainer.appendChild(btn);
+        choicesArea.appendChild(btn);
       });
 
-      conversationHistory = [];
-      document.getElementById("chatMessages").innerHTML = "";
-      appendMessage("npc", currentNPC.greeting);
+      // 控制是否顯示自由輸入框
+      document.getElementById("aiInputArea").style.display = node.allowFreeChat ? "flex" : "none";
     }
 
     function appendMessage(sender, text) {
@@ -319,87 +491,168 @@
       return div;
     }
 
-    async function askGemini(userText) {
-      conversationHistory.push({
-        role: "user",
-        parts: [{ text: userText }]
-      });
-
-      if (PROXY_ENDPOINT) {
-        const res = await fetch(PROXY_ENDPOINT, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            role: roleKey,
-            systemPrompt: currentNPC.systemPrompt,
-            history: conversationHistory
-          })
-        });
-        if (!res.ok) throw new Error(`Proxy HTTP ${res.status}`);
-        const data = await res.json();
-        return data.reply;
-      }
-
-      if (!GEMINI_API_KEY || GEMINI_API_KEY === "貼上你的_GEMINI_API_KEY") {
-        throw new Error("尚未填入 GEMINI_API_KEY");
-      }
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: currentNPC.systemPrompt }]
-          },
-          contents: conversationHistory
-        })
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`Gemini API ${res.status}: ${errText}`);
-      }
-
-      const data = await res.json();
-      return data.candidates?.[0]?.content?.parts?.[0]?.text || "我目前沒有產生回覆，請換個方式問我。";
-    }
-
-    async function sendMessage() {
+    // 自由提問串接 Gemini API
+    async function sendFreeMessage() {
       const input = document.getElementById("userInput");
-      const sendBtn = document.getElementById("sendBtn");
       const text = input.value.trim();
       if (!text) return;
 
       appendMessage("user", text);
       input.value = "";
-      input.disabled = true;
-      sendBtn.disabled = true;
+      const loadingDiv = appendMessage("npc", "思考中...");
 
-      const loadingDiv = appendMessage("npc", "對方正在輸入中...");
+      const node = storyData.nodes[currentNodeId];
+      if (!storyData.apiKey) {
+        setTimeout(() => {
+          loadingDiv.textContent = `（展示模式）你問了「${text}」。若在後台填入 Gemini API Key，${node.npcName} 就會根據當前劇情背景即時回答你！`;
+        }, 400);
+        return;
+      }
 
       try {
-        const reply = await askGemini(text);
-        loadingDiv.textContent = reply;
-        conversationHistory.push({
-          role: "model",
-          parts: [{ text: reply }]
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(storyData.apiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: `你是${node.npcName}（${node.npcTitle}），目前劇情背景為：「${node.text}」。請用繁體中文簡短回應觀眾提問。` }]
+            },
+            contents: [{ role: "user", parts: [{ text }] }]
+          })
         });
-      } catch (err) {
-        console.error(err);
-        loadingDiv.textContent = `連線或金鑰設定有誤（${err.message}）。請確認 API Key 是否正確或是否已超過配額。`;
-      } finally {
-        input.disabled = false;
-        sendBtn.disabled = false;
-        input.focus();
+        const data = await res.json();
+        loadingDiv.textContent = data.candidates?.[0]?.content?.parts?.[0]?.text || "請再試一次。";
+      } catch (e) {
+        loadingDiv.textContent = "API 連線失敗，請檢查金鑰設定。";
       }
     }
 
-    function resetChat() {
-      initNPC();
+    // ==========================================
+    // 後台：視覺化編輯與匯出邏輯
+    // ==========================================
+    function openAdmin() {
+      document.getElementById("adminModal").style.display = "flex";
+      document.getElementById("cfgApiKey").value = storyData.apiKey || "";
+      renderAdminNodeList();
+      selectNodeToEdit(currentNodeId);
     }
 
-    initNPC();
+    function closeAdmin() {
+      document.getElementById("adminModal").style.display = "none";
+      goToNode(currentNodeId, true);
+    }
+
+    function renderAdminNodeList() {
+      const list = document.getElementById("adminNodeList");
+      list.innerHTML = "";
+      Object.values(storyData.nodes).forEach(node => {
+        const div = document.createElement("div");
+        div.className = `node-item ${node.id === editingNodeId ? "active" : ""}`;
+        div.innerHTML = `<div><strong>${node.id}</strong></div><div style="font-size:0.8rem;color:#64748b;">${node.npcName}：${node.text.slice(0, 16)}...</div>`;
+        div.onclick = () => selectNodeToEdit(node.id);
+        list.appendChild(div);
+      });
+    }
+
+    function selectNodeToEdit(nodeId) {
+      editingNodeId = nodeId;
+      renderAdminNodeList();
+      const node = storyData.nodes[nodeId];
+      document.getElementById("editNodeId").value = node.id;
+      document.getElementById("editNpcName").value = node.npcName;
+      document.getElementById("editNpcTitle").value = node.npcTitle;
+      document.getElementById("editNpcImg").value = node.npcImg;
+      document.getElementById("editNpcText").value = node.text;
+      document.getElementById("editAllowFreeChat").checked = !!node.allowFreeChat;
+
+      const choicesContainer = document.getElementById("editChoicesList");
+      choicesContainer.innerHTML = "";
+      (node.choices || []).forEach(c => addChoiceRow(c.label, c.nextNode));
+    }
+
+    function addChoiceRow(label = "", nextNode = "start") {
+      const container = document.getElementById("editChoicesList");
+      const row = document.createElement("div");
+      row.className = "choice-row";
+
+      const optionsHtml = Object.keys(storyData.nodes)
+        .map(id => `<option value="${id}" ${id === nextNode ? "selected" : ""}>跳轉至：${id}</option>`)
+        .join("");
+
+      row.innerHTML = `
+        <input type="text" class="choice-label" placeholder="按鈕選項文字" value="${label}" style="flex:2;">
+        <select class="choice-next" style="flex:1;">${optionsHtml}</select>
+        <button class="btn-sm btn-danger" onclick="this.parentElement.remove()">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function createNewNode() {
+      const newId = prompt("請輸入新劇情節點的英文代號（例如：scene_2 或 ending_bad）：");
+      if (!newId) return;
+      const cleanId = newId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!cleanId || storyData.nodes[cleanId]) {
+        alert("代號無效或已存在！");
+        return;
+      }
+      storyData.nodes[cleanId] = {
+        id: cleanId,
+        npcName: "新角色",
+        npcTitle: "展場人物",
+        npcImg: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix&backgroundColor=transparent",
+        text: "請在此輸入這一段劇情的對話內容...",
+        allowFreeChat: true,
+        choices: []
+      };
+      selectNodeToEdit(cleanId);
+    }
+
+    function saveCurrentNode() {
+      storyData.apiKey = document.getElementById("cfgApiKey").value.trim();
+      const rows = document.querySelectorAll("#editChoicesList .choice-row");
+      const choices = Array.from(rows).map(r => ({
+        label: r.querySelector(".choice-label").value.trim(),
+        nextNode: r.querySelector(".choice-next").value
+      })).filter(c => c.label);
+
+      storyData.nodes[editingNodeId] = {
+        id: editingNodeId,
+        npcName: document.getElementById("editNpcName").value.trim(),
+        npcTitle: document.getElementById("editNpcTitle").value.trim(),
+        npcImg: document.getElementById("editNpcImg").value.trim(),
+        text: document.getElementById("editNpcText").value,
+        allowFreeChat: document.getElementById("editAllowFreeChat").checked,
+        choices
+      };
+
+      localStorage.setItem("exhibition_story_v1", JSON.stringify(storyData));
+      renderAdminNodeList();
+      alert(`節點「${editingNodeId}」已儲存！`);
+    }
+
+    function deleteCurrentNode() {
+      if (editingNodeId === "start") {
+        alert("起始節點 start 無法刪除！");
+        return;
+      }
+      if (confirm(`確定要刪除節點「${editingNodeId}」嗎？`)) {
+        delete storyData.nodes[editingNodeId];
+        localStorage.setItem("exhibition_story_v1", JSON.stringify(storyData));
+        selectNodeToEdit("start");
+      }
+    }
+
+    function exportStoryJSON() {
+      const blob = new Blob([JSON.stringify(storyData, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "story-config.json";
+      a.click();
+    }
+
+    // 初始化啟動
+    goToNode(currentNodeId, true);
   </script>
 </body>
 </html>
