@@ -24,7 +24,6 @@
       color: #1e293b;
     }
 
-    /* 左側：角色立繪區 (佔 42%) */
     .npc-stage {
       width: 42%;
       height: 100%;
@@ -43,7 +42,6 @@
       max-width: 95%;
       object-fit: contain;
       filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.5));
-      transition: transform 0.3s ease;
       animation: float 4s ease-in-out infinite;
     }
 
@@ -77,7 +75,6 @@
       font-weight: 700;
     }
 
-    /* 右側：對話視窗區 (佔 58%) */
     .chat-container {
       width: 58%;
       height: 100%;
@@ -111,7 +108,6 @@
       margin-right: 6px;
     }
 
-    /* 訊息列表 */
     .chat-messages {
       flex: 1;
       padding: 20px 24px;
@@ -128,6 +124,7 @@
       line-height: 1.55;
       font-size: 0.95rem;
       word-wrap: break-word;
+      white-space: pre-line;
     }
 
     .msg.npc {
@@ -144,7 +141,6 @@
       border-bottom-right-radius: 4px;
     }
 
-    /* 快捷提問按鈕區 */
     .quick-prompts {
       padding: 8px 24px;
       display: flex;
@@ -171,7 +167,6 @@
       border-color: var(--accent-color);
     }
 
-    /* 輸入區 */
     .chat-input-area {
       padding: 14px 24px;
       border-top: 1px solid #e2e8f0;
@@ -201,12 +196,8 @@
       border-radius: 24px;
       font-weight: 600;
       cursor: pointer;
-      transition: opacity 0.2s;
     }
 
-    .send-btn:hover { opacity: 0.9; }
-
-    /* 手機版或窄版 iframe 自適應 */
     @media (max-width: 680px) {
       body { flex-direction: column; }
       .npc-stage { width: 100%; height: 35%; padding: 10px; }
@@ -214,55 +205,11 @@
       .npc-badge { bottom: 10px; left: 10px; padding: 6px 12px; }
       .chat-container { width: 100%; height: 65%; border-radius: 20px 20px 0 0; }
     }
-
-    /* 策展人微調後台按鈕與面板 */
-    .admin-trigger {
-      position: absolute;
-      top: 12px;
-      left: 12px;
-      background: rgba(255,255,255,0.15);
-      color: #fff;
-      border: none;
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      cursor: pointer;
-      font-size: 14px;
-      opacity: 0.4;
-      transition: opacity 0.2s;
-    }
-    .admin-trigger:hover { opacity: 1; }
-
-    .admin-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.75);
-      z-index: 999;
-      justify-content: center;
-      align-items: center;
-    }
-    .admin-box {
-      background: #fff;
-      padding: 24px;
-      border-radius: 12px;
-      width: 90%;
-      max-width: 500px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .admin-box label { font-size: 0.85rem; font-weight: bold; color: #334155; }
-    .admin-box input, .admin-box textarea {
-      width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;
-    }
   </style>
 </head>
 <body>
 
-  <!-- 左側立繪區 -->
   <div class="npc-stage" id="npcStage">
-    <button class="admin-trigger" onclick="toggleAdmin()" title="策展人設定後台">⚙️</button>
     <img id="npcImage" class="npc-portrait" src="" alt="NPC 立繪">
     <div class="npc-badge">
       <div class="role-title" id="npcTitle">角色頭銜</div>
@@ -270,7 +217,6 @@
     </div>
   </div>
 
-  <!-- 右側對話區 -->
   <div class="chat-container">
     <div class="chat-header">
       <h2><span class="status-dot"></span><span id="headerTitle">導覽對話中</span></h2>
@@ -283,47 +229,33 @@
 
     <div class="chat-input-area">
       <input type="text" id="userInput" placeholder="輸入你想問的問題..." onkeypress="if(event.key==='Enter') sendMessage()">
-      <button class="send-btn" onclick="sendMessage()">發送</button>
-    </div>
-  </div>
-
-  <!-- 策展人快速預覽編輯後台 -->
-  <div class="admin-modal" id="adminModal">
-    <div class="admin-box">
-      <h3>🛠️ 當前角色即時預覽微調</h3>
-      <label>角色名稱</label>
-      <input type="text" id="editName">
-      <label>角色頭銜</label>
-      <input type="text" id="editTitle">
-      <label>立繪圖片網址 (PNG 去背圖最佳)</label>
-      <input type="text" id="editImg">
-      <label>開場白</label>
-      <textarea id="editGreeting" rows="2"></textarea>
-      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:8px;">
-        <button onclick="toggleAdmin()" style="padding:8px 16px; border:none; border-radius:6px; cursor:pointer;">取消</button>
-        <button onclick="applyAdminEdit()" style="padding:8px 16px; border:none; border-radius:6px; background:#2563eb; color:#fff; cursor:pointer;">套用預覽</button>
-      </div>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()">發送</button>
     </div>
   </div>
 
   <script>
     // ==========================================
-    // 1. 角色資料庫（在此新增或修改所有展場 NPC）
+    // 1. 連線設定（測試時填入 Gemini API Key，或改填你的 Worker 網址）
+    // ==========================================
+    const GEMINI_API_KEY = "貼上你的_GEMINI_API_KEY";
+    const GEMINI_MODEL = "gemini-2.5-flash";
+    // 若使用 Cloudflare Workers 轉發，填入例如 "https://你的worker.workers.dev"
+    const PROXY_ENDPOINT = "";
+
+    // ==========================================
+    // 2. 角色資料庫
     // ==========================================
     const NPC_DATABASE = {
-      // 預設角色 (?role=guide 或不加參數時顯示)
       guide: {
         name: "林小館",
         title: "虛擬展場首席導覽員",
-        // 請替換為你自己的去背 PNG 圖片網址
         image: "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix&backgroundColor=transparent",
         bgGradient: "linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%)",
         accentColor: "#38bdf8",
         greeting: "歡迎來到本展區！我是導覽員林小館，對這件展品的背景故事有任何疑問，都可以直接問我喔！",
         quickQuestions: ["這區的主題是什麼？", "有什麼必看的亮點？", "展品背後的故事"],
-        systemPrompt: "你是親切專業的展覽導覽員林小館，請用繁體中文簡短生動地回答觀眾問題。"
+        systemPrompt: "你是親切專業的虛擬展覽導覽員林小館，請用繁體中文簡短生動地回答觀眾問題，每次回覆控制在 120 字以內。"
       },
-      // 角色二 (?role=detective)
       detective: {
         name: "午餐偵探",
         title: "剩食數據調查員",
@@ -332,9 +264,8 @@
         accentColor: "#f59e0b",
         greeting: "噓——你發現餐盤裡的秘密了嗎？我是午餐偵探，帶你從數據看懂每天被倒掉的營養午餐去了哪裡。",
         quickQuestions: ["為什麼會有這麼多剩食？", "一頓午餐的成本是多少？", "我可以怎麼改變現狀？"],
-        systemPrompt: "你是敏銳幽默的午餐偵探，專門向觀眾解說學校午餐剩食與成本結構問題。"
+        systemPrompt: "你是敏銳幽默的午餐偵探，專門向觀眾解說學校午餐剩食與成本結構問題，請用繁體中文簡潔回答。"
       },
-      // 角色三 (?role=tea_master)
       tea_master: {
         name: "阿山伯",
         title: "坪林資深製茶師",
@@ -343,81 +274,124 @@
         accentColor: "#4ade80",
         greeting: "來喝杯包種茶吧！以前我們採茶時最愛唱相褒歌互相鬥嘴鼓，你想聽聽看怎麼對唱嗎？",
         quickQuestions: ["什麼是相褒歌？", "採茶歌怎麼唱？", "包種茶的特色"],
-        systemPrompt: "你是熱情的坪林老茶農阿山伯，說話帶有台語親切感，向觀眾介紹茶文化與相褒歌。"
+        systemPrompt: "你是熱情的坪林老茶農阿山伯，說話親切自然，用繁體中文向觀眾介紹茶文化與相褒歌。"
       }
     };
 
-    // ==========================================
-    // 2. 讀取網址參數 (?role=xxx) 並初始化畫面
-    // ==========================================
     const urlParams = new URLSearchParams(window.location.search);
-    const roleKey = urlParams.get('role') || 'guide';
-    let currentNPC = NPC_DATABASE[roleKey] || NPC_DATABASE['guide'];
+    const roleKey = urlParams.get("role") || "guide";
+    const currentNPC = NPC_DATABASE[roleKey] || NPC_DATABASE["guide"];
+    let conversationHistory = [];
 
     function initNPC() {
-      document.getElementById('npcName').textContent = currentNPC.name;
-      document.getElementById('npcTitle').textContent = currentNPC.title;
-      document.getElementById('headerTitle').textContent = `與「${currentNPC.name}」對話中`;
-      document.getElementById('npcImage').src = currentNPC.image;
-      document.documentElement.style.setProperty('--bg-gradient', currentNPC.bgGradient);
-      document.documentElement.style.setProperty('--accent-color', currentNPC.accentColor);
+      document.getElementById("npcName").textContent = currentNPC.name;
+      document.getElementById("npcTitle").textContent = currentNPC.title;
+      document.getElementById("headerTitle").textContent = `與「${currentNPC.name}」對話中`;
+      document.getElementById("npcImage").src = currentNPC.image;
+      document.documentElement.style.setProperty("--bg-gradient", currentNPC.bgGradient);
+      document.documentElement.style.setProperty("--accent-color", currentNPC.accentColor);
 
-      // 渲染快捷提問按鈕
-      const quickContainer = document.getElementById('quickPrompts');
-      quickContainer.innerHTML = '';
+      const quickContainer = document.getElementById("quickPrompts");
+      quickContainer.innerHTML = "";
       currentNPC.quickQuestions.forEach(q => {
-        const btn = document.createElement('button');
-        btn.className = 'quick-btn';
+        const btn = document.createElement("button");
+        btn.className = "quick-btn";
         btn.textContent = q;
         btn.onclick = () => {
-          document.getElementById('userInput').value = q;
+          document.getElementById("userInput").value = q;
           sendMessage();
         };
         quickContainer.appendChild(btn);
       });
 
-      // 清空並顯示開場白
-      const msgBox = document.getElementById('chatMessages');
-      msgBox.innerHTML = '';
-      appendMessage('npc', currentNPC.greeting);
+      conversationHistory = [];
+      document.getElementById("chatMessages").innerHTML = "";
+      appendMessage("npc", currentNPC.greeting);
     }
 
     function appendMessage(sender, text) {
-      const msgBox = document.getElementById('chatMessages');
-      const div = document.createElement('div');
+      const msgBox = document.getElementById("chatMessages");
+      const div = document.createElement("div");
       div.className = `msg ${sender}`;
       div.textContent = text;
       msgBox.appendChild(div);
       msgBox.scrollTop = msgBox.scrollHeight;
+      return div;
     }
 
-    // ==========================================
-    // 3. 對話發送邏輯（可串接你的 AI API）
-    // ==========================================
+    async function askGemini(userText) {
+      conversationHistory.push({
+        role: "user",
+        parts: [{ text: userText }]
+      });
+
+      if (PROXY_ENDPOINT) {
+        const res = await fetch(PROXY_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            role: roleKey,
+            systemPrompt: currentNPC.systemPrompt,
+            history: conversationHistory
+          })
+        });
+        if (!res.ok) throw new Error(`Proxy HTTP ${res.status}`);
+        const data = await res.json();
+        return data.reply;
+      }
+
+      if (!GEMINI_API_KEY || GEMINI_API_KEY === "貼上你的_GEMINI_API_KEY") {
+        throw new Error("尚未填入 GEMINI_API_KEY");
+      }
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: currentNPC.systemPrompt }]
+          },
+          contents: conversationHistory
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini API ${res.status}: ${errText}`);
+      }
+
+      const data = await res.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || "我目前沒有產生回覆，請換個方式問我。";
+    }
+
     async function sendMessage() {
-      const input = document.getElementById('userInput');
+      const input = document.getElementById("userInput");
+      const sendBtn = document.getElementById("sendBtn");
       const text = input.value.trim();
       if (!text) return;
 
-      appendMessage('user', text);
-      input.value = '';
+      appendMessage("user", text);
+      input.value = "";
+      input.disabled = true;
+      sendBtn.disabled = true;
 
-      // 顯示思考中提示
-      const loadingDiv = document.createElement('div');
-      loadingDiv.className = 'msg npc';
-      loadingDiv.textContent = '對方正在輸入中...';
-      document.getElementById('chatMessages').appendChild(loadingDiv);
+      const loadingDiv = appendMessage("npc", "對方正在輸入中...");
 
       try {
-        // 【串接真實 AI API 位置】
-        // 若你有串接 Gemini / OpenAI API 或後端代理，請在此處呼叫 fetch()
-        // 並將 currentNPC.systemPrompt 與 text 一起送出。
-        
-        // 以下為本地模擬回覆展示（部署時可替換為實際 API 回傳）：
-        await new Promise(r => setTimeout(r, 600));
-        loadingDiv.textContent = `【${currentNPC.name} 的回覆】針對你問的「${text}」，這背後其實有非常有趣的脈絡！你可以繼續點擊下方的推薦問題，或接上你的 API Key 讓我完整回答你。`;
+        const reply = await askGemini(text);
+        loadingDiv.textContent = reply;
+        conversationHistory.push({
+          role: "model",
+          parts: [{ text: reply }]
+        });
       } catch (err) {
-        loadingDiv.textContent = '連線稍微不穩，請再試一次！';
+        console.error(err);
+        loadingDiv.textContent = `連線或金鑰設定有誤（${err.message}）。請確認 API Key 是否正確或是否已超過配額。`;
+      } finally {
+        input.disabled = false;
+        sendBtn.disabled = false;
+        input.focus();
       }
     }
 
@@ -425,31 +399,6 @@
       initNPC();
     }
 
-    // 策展人後台微調功能
-    function toggleAdmin() {
-      const modal = document.getElementById('adminModal');
-      const isHidden = modal.style.display === 'none' || !modal.style.display;
-      if (isHidden) {
-        document.getElementById('editName').value = currentNPC.name;
-        document.getElementById('editTitle').value = currentNPC.title;
-        document.getElementById('editImg').value = currentNPC.image;
-        document.getElementById('editGreeting').value = currentNPC.greeting;
-        modal.style.display = 'flex';
-      } else {
-        modal.style.display = 'none';
-      }
-    }
-
-    function applyAdminEdit() {
-      currentNPC.name = document.getElementById('editName').value;
-      currentNPC.title = document.getElementById('editTitle').value;
-      currentNPC.image = document.getElementById('editImg').value;
-      currentNPC.greeting = document.getElementById('editGreeting').value;
-      initNPC();
-      toggleAdmin();
-    }
-
-    // 啟動初始化
     initNPC();
   </script>
 </body>
